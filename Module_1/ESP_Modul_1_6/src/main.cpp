@@ -4,9 +4,12 @@
 #define VREF 3100
 #define ADC_RESOLUTION 4095
 #define LED_PIN 9
+#define THRESHOLD_ON_MV 500
+#define THRESHOLD_OFF_MV 800
 
 unsigned long previousMillis = 0;
-unsigned long adcIntervalMs = 100; // 100ms interval for ADC reading
+unsigned long adcIntervalMs = 0; // 100ms interval for ADC reading
+bool ledState = false;
 
 int RawToMillivolts(int adcRawData)
 {
@@ -53,13 +56,15 @@ void loop()
 
     Serial.printf("ADC value %d, Millivolts %d , Millivolts %d, Relative Error %.1f%%\n", adcRawData, calcVoltageMv, calibVoltageMv, relErrorPercent);
 
-    if (calibVoltageMv < 500)
+    if (!ledState && calibVoltageMv <= THRESHOLD_ON_MV)
     {
       digitalWrite(LED_PIN, HIGH); // Turn on the LED
+      ledState = true;
     }
-    else
+    else if (ledState && calibVoltageMv >= THRESHOLD_OFF_MV)
     {
       digitalWrite(LED_PIN, LOW); // Turn off the LED
+      ledState = false;
     }
 
     // delay(200); // Wait for 200ms
