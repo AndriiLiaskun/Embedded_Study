@@ -19,59 +19,55 @@ class MotorEngine
         {
             _lastAdcTime = currentTime;
 
-            int adcValue = analogRead(Config::POT_PIN);
-            _highTime = map(adcValue, 0, 4095, 0, Config::PWM_PERIOD_US);
-            _lowTime = Config::PWM_PERIOD_US - _highTime;
+            const int adcValue = analogRead(Config::POT_PIN);
+            const uint32_t highTime = map(adcValue, 0, 4095, 0, Config::PWM_PERIOD_US);
+            _pendingPulse = {highTime, Config::PWM_PERIOD_US - highTime};
         }
     }
 
     // Формування програмного ШІМ-сигналу на піні
     void UpdateSoftwarePWM(uint32_t currentTime)
     {
-        if (_highTime == 0)
+        const uint32_t period = _activePulse.highTime + _activePulse.lowTime;
+        uint32_t phase = currentTime - _periodStartTime;
+        if (phase >= period)
         {
-            if (_pinState != LOW)
-            {
-                _pinState = LOW;
-                digitalWrite(Config::MOTOR_PIN, LOW);
-            }
-            return;
+            phase %= period;
+            _periodStartTime = currentTime - phase;
+            // Застосовуємо нову тривалість імпульсу з початку періоду.
+            _activePulse = _pendingPulse;
         }
 
-        if (_highTime >= Config::PWM_PERIOD_US)
+        const bool pinState = phase < _activePulse.highTime;
+        if (pinState != _pinState)
         {
-            if (_pinState != HIGH)
-            {
-                _pinState = HIGH;
-                digitalWrite(Config::MOTOR_PIN, HIGH);
-            }
-            return;
-        }
-
-        if (_pinState == HIGH && (currentTime - _lastSwitchTime >= _highTime))
-        {
-            _pinState = LOW;
-            digitalWrite(Config::MOTOR_PIN, LOW);
-            _lastSwitchTime = currentTime;
-        }
-        else if (_pinState == LOW && (currentTime - _lastSwitchTime >= _lowTime))
-        {
-            _pinState = HIGH;
-            digitalWrite(Config::MOTOR_PIN, HIGH);
-            _lastSwitchTime = currentTime;
+            _pinState = pinState;
+            digitalWrite(Config::MOTOR_PIN, pinState ? HIGH : LOW);
         }
     }
     void Init()
     {
         pinMode(Config::MOTOR_PIN, OUTPUT);
         digitalWrite(Config::MOTOR_PIN, LOW);
+        _periodStartTime = micros();
+    }
+    void Update(uint32_t currentTime)
+    {
+        UpdateSoftwarePWM(currentTime);
+        UpdatePotentiometer(currentTime);
     }
     private:
-    uint32_t _lastSwitchTime = 0;
+    struct PulseTiming
+    {
+        uint32_t highTime;
+        uint32_t lowTime;
+    };
+
+    uint32_t _periodStartTime = 0;
     uint32_t _lastAdcTime = 0; // Час останнього зчитування потенціометра
 
-    uint32_t _highTime = 0;                    // Час високого рівня (мкс)
-    uint32_t _lowTime = Config::PWM_PERIOD_US; // Час низького рівня (мкс)
+    PulseTiming _activePulse{0, Config::PWM_PERIOD_US};
+    PulseTiming _pendingPulse = _activePulse;
     bool _pinState = LOW;
 };
 
